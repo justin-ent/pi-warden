@@ -1,8 +1,8 @@
 /**
- * The rendered status stack: the entry's only pi-tui code, kept apart from `widget.ts` so the
- * library entry stays free of both optional peers.
+ * The rendered status stack: the entry's only `@oh-my-pi/pi-tui` code, kept apart from `widget.ts` so the
+ * library entry stays free of the host UI packages.
  */
-import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { wrap as wrapTextWithAnsi } from "@oh-my-pi/pi-tui/text/width";
 import { carriesFlag, LEVEL_COLOR, parseVerdictLine, QUIET_COLORS, renderSegment, SEVERITY, type ThemeLike } from "./widget.js";
 
 export interface WidgetEntry { guard: string; line: string }

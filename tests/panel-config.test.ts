@@ -36,7 +36,7 @@ function configPanel(t: TestContext, raw?: Record<string, unknown>, effective?: 
   const ui: PanelUi = {
     custom<T>(factory: Parameters<PanelUi["custom"]>[0], options?: Record<string, unknown>): Promise<T> {
       return new Promise<T>(resolve => {
-        component = factory({ requestRender() { renders++; }, terminal: { rows: size.rows } }, theme, undefined, resolve as (result: unknown) => void);
+        component = factory({ requestRender() { renders++; }, size: () => ({ columns: size.width, rows: size.rows }) }, theme, undefined, resolve as (result: unknown) => void);
         Object.assign(component, { focused: true });
         (options?.onHandle as ((handle: unknown) => void) | undefined)?.({ unfocus() { unfocused++; } });
       });
@@ -51,10 +51,6 @@ function configPanel(t: TestContext, raw?: Record<string, unknown>, effective?: 
     assert.ok(component, "the overlay was built");
     return component.render(size.width).join("\n");
   };
-  const scroll = (wheelDelta: number) => {
-    assert.ok(component?.handleMouse, "the overlay exposes mouse scrolling");
-    component.handleMouse({ type: "wheel", button: "none", x: 0, y: 0, screenX: 0, screenY: 0, width: size.width, height: size.rows - 2, shift: false, alt: false, ctrl: false, wheelDelta });
-  };
   const selected = (path: string) => {
     const keys = path.split(".");
     const prefix = `│ ${"  ".repeat(keys.length - 1)}> ${keys.at(-1)} `;
@@ -64,11 +60,6 @@ function configPanel(t: TestContext, raw?: Record<string, unknown>, effective?: 
     press("\x1b[H");
     for (let n = 0; n < 200; n++) {
       if (selected(path) !== undefined) return;
-      // A user can scroll the row into view on the original small-viewport panel.
-      if (size.rows < 256 && !/^│\s*> /m.test(render())) {
-        scroll(1);
-        if (selected(path) !== undefined) return;
-      }
       press("\x1b[B");
     }
     assert.fail(`No selectable row for ${path}`);
@@ -81,7 +72,7 @@ function configPanel(t: TestContext, raw?: Record<string, unknown>, effective?: 
     press(enter);
   };
   const bytes = () => existsSync(userConfigPath(dirs)) ? readFileSync(userConfigPath(dirs), "utf8") : undefined;
-  return { root, dirs, controller, press, render, scroll, select, selected, text, bytes, renders: () => renders, unfocused: () => unfocused };
+  return { root, dirs, controller, press, render, select, selected, text, bytes, renders: () => renders, unfocused: () => unfocused };
 }
 
 for (const { path, options } of selectors) {
@@ -534,32 +525,6 @@ for (const { path, options } of selectors.filter(selector => ["conscience.skills
     assert.equal(readUserConfig(panel.dirs).extra, "keep");
   });
 }
-
-test("config selector: 24-row backend pending notice and chosen backend remain visible after scrolling", t => {
-  const panel = configPanel(t, { typesafeBackend: customBackend, extra: "keep" }, undefined, { rows: 24, width: 80 });
-  panel.text("typesafeBackend.label", customBackend.label, "Changed gateway");
-  panel.select("typesafeBackend");
-  panel.press(enter);
-  panel.press(right);
-  panel.scroll(2);
-  assert.equal(panel.selected("typesafeBackend"), undefined, "mouse scrolling is preserved before the next keyboard action");
-  panel.press(enter);
-  const blocked = panel.render();
-  assert.equal(blocked.split("\n").length, 22);
-  assert.match(blocked, /Backend fields have pending edits/, "the pending-edit refusal stays visible after scrolling");
-  assert.match(blocked.replace(/\n│ /g, " "), /Esc, then s/);
-  assert.ok(panel.selected("typesafeBackend")?.includes(`‹ ${BACKEND_SELECTOR_OPTIONS[0]} ›`));
-  assert.deepEqual(readUserConfig(panel.dirs).typesafeBackend, customBackend);
-  panel.press(escape);
-  panel.press("s");
-  assert.deepEqual(readUserConfig(panel.dirs).typesafeBackend, { ...customBackend, label: "Changed gateway" });
-  panel.press(enter);
-  panel.press(right);
-  panel.press(enter);
-  assert.equal(readUserConfig(panel.dirs).typesafeBackend, BACKEND_SELECTOR_OPTIONS[0]);
-  assert.equal(readUserConfig(panel.dirs).extra, "keep");
-  assert.doesNotMatch(panel.render(), /pending edits|Changed gateway/);
-});
 
 test("config panel: localModel controls render and persist to user config", t => {
   const panel = configPanel(t, { localModel: { cacheDir: "~/models" } });

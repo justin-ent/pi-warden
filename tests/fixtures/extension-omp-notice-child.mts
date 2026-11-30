@@ -12,21 +12,7 @@ writeFileSync(stubPath, [
   "export function getAgentDir() { return process.env.OMP_DIR; }",
   "export function parseFrontmatter(text) { return {}; }",
   'export const CONFIG_DIR_NAME = ".omp";',
-  // pi-tui names the extension imports at runtime; session_start never renders them.
-  "export const CURSOR_MARKER = '\\u001b[2K';",
-  "export const Key = {};",
-  "export function matchesKey() { return false; }",
-  "export function truncateToWidth(text) { return text; }",
-  "export function wrapTextWithAnsi(text) { return [text]; }",
   "export function Container() { return {}; }",
-  "export function Input() { return {}; }",
-  "export function Text() { return {}; }",
-  "export function Spacer() { return {}; }",
-  "export function VStack() { return {}; }",
-  "export function HStack() { return {}; }",
-  "export function compositeTuiLine() { return []; }",
-  "export function isFocusable() { return false; }",
-  "export function isViewportTUI() { return false; }",
   "export default {};",
 ].join("\n"));
 // The resolve hook runs on the module-customization hooks thread, which does not see env vars
@@ -34,7 +20,7 @@ writeFileSync(stubPath, [
 // stub, so it resolves the stub from its own URL instead of a main-thread env channel.
 writeFileSync(hooksPath, `const stubURL = new URL('./stub.mjs', import.meta.url).href;
 export async function resolve(specifier, context, next) {
-  const peers = ['@earendil-works/pi-coding-agent', '@earendil-works/pi-tui'];
+  const peers = ['@earendil-works/pi-coding-agent'];
   if (peers.includes(specifier)) return { url: stubURL, shortCircuit: true };
   return next(specifier, context);
 }

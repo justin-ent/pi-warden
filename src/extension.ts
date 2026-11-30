@@ -7,10 +7,9 @@ import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { defaultHostDirs } from "./host-dirs.js";
 import type { HostDirs } from "./host-dirs.js";
-import type { KeyId } from "@earendil-works/pi-tui";
-import * as tuiModule from "@earendil-works/pi-tui";
-type MouseRegionConstructor = new (child: ReturnType<typeof statusWidget>, onMouse: (event: { type: string; button: string }) => { handled: boolean } | undefined) => import("@earendil-works/pi-tui").Component;
-const MouseRegion: MouseRegionConstructor | undefined = (tuiModule as Partial<{ MouseRegion: MouseRegionConstructor }>).MouseRegion;
+import { wrap } from "@oh-my-pi/pi-tui/text/width";
+import { textBlock } from "./omp-compat.js";
+type KeyId = Parameters<ExtensionAPI["registerShortcut"]>[0];
 import { authState, backendHost, createTypeSafe, describeAuth, resolveBackend, chunkEvaluationRequest } from "pi-typesafe";
 import type { TypeSafe } from "pi-typesafe";
 import { DEFAULT_BACKEND } from "pi-typesafe";
@@ -1244,34 +1243,20 @@ export default function wardenExtension(host: ExtensionAPI): void {
           const body = {
             render: (width: number) => {
               if (!width) return [head + sentence];
-              const wrapped = tuiModule.wrapTextWithAnsi(sentence, Math.max(10, width - headWidth));
+              const wrapped = wrap(sentence, Math.max(10, width - headWidth));
               return [head + (wrapped[0] ?? ""), ...wrapped.slice(1).map(rest => " ".repeat(headWidth) + rest)];
             },
             invalidate: () => {},
           };
-          return MouseRegion ? new MouseRegion(body, event => {
-            if (event.type !== "click" || event.button !== "left") return undefined;
-            togglePanel(lastUi, config);
-            return { handled: true };
-          }) : body;
+          return body;
         }, { placement: config.widget.placement });
         return;
       }
       const latest = lastEntry ?? (widget.size ? entries.at(-1) : undefined);
       entries = [...(downloadEntry ? [downloadEntry] : []), ...(latest ? [latest] : [])];
     }
-    // A custom component so the lines wrap to the pane and a click (fullscreen mode) opens the trace panel.
-    // When the host TUI lacks MouseRegion (e.g. omp 18.2.5), the extension still loads — the widget
-    // renders the same text, but a click does nothing. A missing named import is a link-time error
-    // that kills the entire extension silently; a missing namespace property is undefined.
-    ui.setWidget(WIDGET, (_tui, theme) => {
-      const body = statusWidget(entries, theme);
-      return MouseRegion ? new MouseRegion(body, event => {
-        if (event.type !== "click" || event.button !== "left") return undefined;
-        togglePanel(lastUi, config);
-        return { handled: true };
-      }) : body;
-    }, { placement: config.widget.placement });
+    // A plain rows object so the lines wrap to the pane. omp 19.4+ sends no mouse events, so `/warden trace` opens the trace.
+    ui.setWidget(WIDGET, (_tui, theme) => statusWidget(entries, theme), { placement: config.widget.placement });
   };
   const record = (ctx: ExtensionContext | ExtensionCommandContext, config: WardenConfig, guard: GuardName, line: string, details: string[], tokens?: Record<string, string | undefined>): TraceEntry => {
     widget.delete(guard);
@@ -1539,7 +1524,8 @@ export default function wardenExtension(host: ExtensionAPI): void {
     pi.registerEntryRenderer<DoneNote>(DONE_NOTE_TYPE, (entry, _options, theme) => {
       const note = entry.data;
       if (!note?.reasons.length) return undefined;
-      return new tuiModule.Text(theme.fg("dim", doneNoteLine(note)), 0, 0);
+      // The pinned host types still ask for the old Component shape; omp 19.4 ignores `invalidate`.
+      return { ...textBlock(theme.fg("dim", doneNoteLine(note))), invalidate() {} };
     });
   }
 

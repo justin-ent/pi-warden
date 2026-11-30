@@ -1,5 +1,13 @@
-import { Key, matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import type { Component, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
+import { truncate as truncateToWidth, wrap as wrapTextWithAnsi } from "@oh-my-pi/pi-tui/text/width";
+import { Key, matchesKey, normalizeInput } from "./omp-compat.js";
+
+/** The rows-object shape `ctx.ui.custom` renders; omp 19.4+ has no component base class. */
+export interface PanelRows {
+  render(width: number): string[];
+  handleInput?(data: string): void;
+  dispose?(): void;
+  invalidate?(): void;
+}
 import { DECISIONS_BACKENDS } from "pi-typesafe";
 import { resolveJudgmentBackend } from "./backend.js";
 import type { WardenConfig } from "./config.js";
@@ -21,12 +29,11 @@ export interface PanelActions {
 }
 
 /**
- * Sidebar listing the trace newest-first, live-updating while open. It opens without taking keyboard input: the editor
- * keeps working while it is visible. A click inside it (fullscreen mode) focuses it; then ↑/↓/j/k scroll a line,
- * PgUp/PgDn a page, Home/End jump, c clears the trace, Esc returns input to the editor, and q closes. Wheel scrolling
- * works without focus.
+ * Overlay listing the trace newest-first, live-updating while open. Under omp 19.4+ the overlay takes keyboard input
+ * while it is open: ↑/↓/j/k scroll a line, PgUp/PgDn a page, Home/End jump, d toggles detail, c clears the trace,
+ * and Esc or q closes.
  */
-export class TracePanel implements Component {
+export class TracePanel implements PanelRows {
   /** Set by the TUI when keyboard focus changes. */
   focused = false;
   private scroll = 0;
@@ -114,6 +121,7 @@ export class TracePanel implements Component {
   }
 
   handleInput(data: string): void {
+    data = normalizeInput(data);
     if (data === "q" || matchesKey(data, Key.ctrl("c"))) { this.actions.close(); return; }
     if (matchesKey(data, Key.escape)) { this.actions.unfocus(); this.requestRender(); return; }
     if (data === "d") { this.compact = !this.compact; this.requestRender(); return; }
@@ -127,15 +135,6 @@ export class TracePanel implements Component {
     else return;
     this.requestRender();
   }
-
-  handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-    if (event.type === "wheel") {
-      this.scroll = Math.max(0, this.scroll + (event.wheelDelta ?? 0) * 3);
-      return { handled: true, render: true };
-    }
-    if (event.type === "press" && event.button === "left") return { handled: true, focus: true, render: true };
-    return undefined;
-  }
 }
 
 function theme_fg(theme: ThemeLike, color: string, text: string): string {
@@ -143,7 +142,7 @@ function theme_fg(theme: ThemeLike, color: string, text: string): string {
 }
 
 export interface PanelUi {
-  custom<T>(factory: (tui: { requestRender(): void; terminal?: { rows: number } }, theme: ThemeLike, keybindings: unknown, done: (result: T) => void) => Component & { dispose?(): void }, options?: Record<string, unknown>): Promise<T>;
+  custom<T>(factory: (tui: { requestRender(): void; size?(): { columns: number; rows: number } }, theme: ThemeLike, keybindings: unknown, done: (result: T) => void) => PanelRows & { dispose?(): void }, options?: Record<string, unknown>): Promise<T>;
 }
 
 export interface PanelController {
@@ -153,9 +152,9 @@ export interface PanelController {
 }
 
 /**
- * Open the trace as a right-hand sidebar. Pi's public UI API offers floating overlays but no side dock that narrows the
- * transcript, so the sidebar covers the right part of the screen; `nonCapturing` keeps the editor focused. `built()` says
- * whether the host ever asked for the component: a host without a terminal UI (RPC mode) settles `closed` without asking.
+ * Open the trace as an overlay. omp 19.4+ has no overlay positioning and no non-capturing overlays, so the panel takes
+ * keyboard focus while open and Esc or q closes it. `built()` says whether the host ever asked for the component: a host
+ * without a terminal UI (RPC mode) settles `closed` without asking.
  */
 export function openTracePanel(ui: PanelUi, trace: Trace, options: { width?: string | number } = {}): PanelController & { built(): boolean } {
   let close: () => void = () => {};
@@ -165,12 +164,12 @@ export function openTracePanel(ui: PanelUi, trace: Trace, options: { width?: str
     built = true;
     close = () => done();
     const panel = new TracePanel(trace, theme, { close, unfocus: () => unfocus() }, () => tui.requestRender());
-    const rows = tui.terminal?.rows;
+    panel.focused = true;
+    const rows = tui.size?.()?.rows;
     if (typeof rows === "number") panel.setViewport(rows - 2);
     return panel;
   }, {
     overlay: true,
-    overlayOptions: { anchor: "right-center", width: options.width ?? "40%", minWidth: 44, maxHeight: "100%", nonCapturing: true },
     // A handle without `unfocus` belongs to a host whose overlays always capture input; close instead.
     onHandle: (handle: { unfocus?(): void }) => { unfocus = typeof handle.unfocus === "function" ? () => handle.unfocus!() : () => close(); },
   });
@@ -239,7 +238,7 @@ function flattenConfig(obj: Record<string, unknown>, prefix = ""): ConfigEntry[]
   return entries;
 }
 
-export class ConfigPanel implements Component {
+export class ConfigPanel implements PanelRows {
   focused = false;
   private cursor = 0;
   private scroll = 0;
@@ -351,6 +350,7 @@ export class ConfigPanel implements Component {
   setViewport(rows: number): void { this.viewport = Math.max(5, rows); this.keepCursorVisible = true; }
 
   handleInput(data: string): void {
+    data = normalizeInput(data);
     const { entries, draft } = this;
     if (data === "q" || matchesKey(data, Key.ctrl("c"))) { this.actions.close(); return; }
     this.keepCursorVisible = true;
@@ -432,16 +432,6 @@ export class ConfigPanel implements Component {
     this.requestRender();
   }
 
-  handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-    if (event.type === "wheel") {
-      this.scroll = Math.max(0, this.scroll + (event.wheelDelta ?? 0) * 3);
-      this.keepCursorVisible = false;
-      return { handled: true, render: true };
-    }
-    if (event.type === "press" && event.button === "left") return { handled: true, focus: true, render: true };
-    return undefined;
-  }
-
   private parseValue(raw: string, type: string): unknown {
     if (type === "boolean") return raw === "true" || raw === "1";
     if (type === "number") { const n = Number(raw); return Number.isFinite(n) ? n : raw; }
@@ -495,12 +485,12 @@ export function openConfigPanel(ui: PanelUi, config: WardenConfig, options: { wi
   const closed = ui.custom<void>((tui, theme, _keybindings, done) => {
     close = () => done();
     const panel = new ConfigPanel(config, theme, { close, unfocus: () => unfocus() }, () => tui.requestRender(), options.dirs, options.userRaw, options.onWrite, options.getConfig);
-    const rows = tui.terminal?.rows;
+    panel.focused = true;
+    const rows = tui.size?.()?.rows;
     if (typeof rows === "number") panel.setViewport(rows - 2);
     return panel;
   }, {
     overlay: true,
-    overlayOptions: { anchor: "right-center", width: options.width ?? "40%", minWidth: 44, maxHeight: "100%", nonCapturing: true },
     // A handle without `unfocus` belongs to a host whose overlays always capture input; close instead.
     onHandle: (handle: { unfocus?(): void }) => { unfocus = typeof handle.unfocus === "function" ? () => handle.unfocus!() : () => close(); },
   });

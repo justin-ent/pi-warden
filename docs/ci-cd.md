@@ -16,9 +16,9 @@ and manual runs from the Actions page. It does not publish to npm.
   JavaScript, type declarations, and Pi entry point are present.
 
 The package smoke test covers the Pi-host environment. Standalone use without
-the optional Pi peers is checked by `tests/no-pi-import.test.ts`: the library
+the optional Pi peer is checked by `tests/no-pi-import.test.ts`: the library
 entry has no runtime import of `@earendil-works/pi-coding-agent` or
-`@earendil-works/pi-tui`, and the smoke test still installs both peers for the
+`@oh-my-pi/pi-tui`, and the smoke test still installs the peer for the
 Pi-host path.
 
 Successful runs retain an `npm-package` artifact for 14 days. It contains the

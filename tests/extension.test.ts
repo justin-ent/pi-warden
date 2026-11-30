@@ -148,7 +148,7 @@ const ui = {
     return new Promise(resolve => {
       const slot = panelClosed.length;
       panelClosed.push(false);
-      const panel = factory({ requestRender() { renders++; }, terminal: { rows: 40 } }, fakeTheme, {}, (value: unknown) => { panelClosed[slot] = true; resolve(value); }) as { render(width: number): string[]; handleInput(data: string): void; dispose?(): void };
+      const panel = factory({ requestRender() { renders++; }, size: () => ({ columns: 120, rows: 40 }) }, fakeTheme, {}, (value: unknown) => { panelClosed[slot] = true; resolve(value); }) as { render(width: number): string[]; handleInput(data: string): void; dispose?(): void };
       openPanels.push(panel);
     });
   },
@@ -3350,25 +3350,18 @@ test("/warden config set or get with no key reports usage instead of opening the
   assert.equal(notices.filter(notice => /Usage: \/warden config (set|get)/.test(notice.text)).length, 2);
 });
 
-test("the widget is a clickable component: a left click toggles a non-capturing right-hand sidebar, live-updating", async () => {
+test("/warden trace opens a focused overlay that updates live; the widget is a plain rows object", async () => {
   await grantConsent();
   nextAnswers = { irreversible: 0.2, off_task: 0.1, scope: "expected_step" };
   await toolCall("bash", { command: "npm test" });
   assert.equal(widgetPlacement, "aboveEditor");
-  assert.ok(widgetComponent?.handleMouse, "widget handles mouse events");
+  assert.equal(widgetComponent?.handleMouse, undefined, "the widget takes no mouse events");
 
-  assert.equal(widgetComponent!.handleMouse!({ type: "move", button: "none", x: 1, y: 0 }), undefined, "moves are ignored");
-  const result = widgetComponent!.handleMouse!({ type: "click", button: "left", x: 1, y: 0 });
-  assert.deepEqual(result, { handled: true });
+  await runCommand("trace");
   assert.equal(customCalls.length, 1);
-  const overlayOptions = customCalls[0]!.options?.overlayOptions as Record<string, unknown>;
-  assert.equal(overlayOptions.anchor, "right-center");
-  assert.equal(overlayOptions.nonCapturing, true, "the editor keeps keyboard input while the sidebar is open");
-  assert.equal(overlayOptions.width, "40%");
-  const panel = openPanels[0]! as typeof openPanels[0] & { focused: boolean; handleMouse(event: Record<string, unknown>): unknown };
-  assert.match(panel.render(120).join("\n"), /click for keys · wheel scrolls/);
-  assert.deepEqual(panel.handleMouse({ type: "press", button: "left", x: 2, y: 3 }), { handled: true, focus: true, render: true }, "a click inside asks the TUI for focus");
-  panel.focused = true;
+  assert.equal(customCalls[0]!.options?.overlayOptions, undefined, "omp 19.4 has no overlay positioning");
+  const panel = openPanels[0]! as typeof openPanels[0] & { focused: boolean };
+  assert.equal(panel.focused, true, "the overlay takes the keyboard while open");
   assert.match(panel.render(120).join("\n"), /esc back · q close/);
   assert.ok(panel.render(120).every(line => line.startsWith("│ ")), "a left border marks the pane");
   panel.handleInput("d");
@@ -3392,11 +3385,11 @@ test("the widget is a clickable component: a left click toggles a non-capturing 
   assert.match(text, /· mode: steer/);
   assert.match(text, /· notice recorded: pi-warden held this bash call/);
 
-  widgetComponent!.handleMouse!({ type: "click", button: "left", x: 1, y: 0 });
+  await runCommand("trace");
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.equal(customCalls.length, 1, "a second click closes the open sidebar");
-  widgetComponent!.handleMouse!({ type: "click", button: "left", x: 1, y: 0 });
-  assert.equal(customCalls.length, 2, "a third click opens it again");
+  assert.equal(customCalls.length, 1, "/warden trace closes the open sidebar");
+  await runCommand("trace");
+  assert.equal(customCalls.length, 2, "and opens it again");
   openPanels[1]!.handleInput("c");
   assert.match(openPanels[1]!.render(100).join("\n"), /No guarded activity yet/);
   openPanels[1]!.handleInput("q");
@@ -3444,7 +3437,7 @@ test("widget templates come from config and unknown or empty tokens drop their s
   await toolCall("bash", { command: "npm test" });
   assert.equal(widgetPlacement, "belowEditor");
   assert.match(widgets.at(-1)![0]!, /^action\s+\d{2}:\d{2}:\d{2} bash → allow · irr 0\.33$/, "a template that keeps the level mid-line has no verdict to lead with, so the guard leads");
-  widgetComponent!.handleMouse!({ type: "click", button: "left", x: 1, y: 0 });
+  await runCommand("trace");
   openPanels.at(-1)!.handleInput("q");
   await new Promise(resolve => setTimeout(resolve, 0));
 

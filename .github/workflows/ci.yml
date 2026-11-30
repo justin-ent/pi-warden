@@ -79,7 +79,7 @@ jobs:
           writeFileSync(`${process.env.RUNNER_TEMP}/package/release-notes.md`, `${notes}\n`);
           NODE
       - run: npm ci
-      - name: Build and smoke-test the npm tarball with the locked Pi peers
+      - name: Build and smoke-test the npm tarball with the locked Pi peer
         run: |
           npm pack --pack-destination "$RUNNER_TEMP/package"
           mkdir -p "$RUNNER_TEMP/package-smoke"
@@ -97,8 +97,6 @@ jobs:
           import { dirname, resolve } from 'node:path';
           import { fileURLToPath } from 'node:url';
           import { defaultConfig, evaluateAction } from 'pi-warden';
-          import extension from 'pi-warden/extension';
-          assert.equal(typeof extension, 'function');
           const metadataPath = fileURLToPath(import.meta.resolve('pi-warden/package.json'));
           const metadata = JSON.parse(readFileSync(metadataPath, 'utf8'));
           assert.equal(metadata.name, 'pi-warden');
@@ -108,9 +106,7 @@ jobs:
           for (const target of [...targets, ...metadata.pi.extensions]) {
             assert.ok(statSync(resolve(dirname(metadataPath), target)).isFile(), `Missing package entry: ${target}`);
           }
-          for (const target of metadata.pi.extensions) {
-            assert.equal((await import(resolve(dirname(metadataPath), target))).default, extension);
-          }
+          // The extension imports `@oh-my-pi/pi-tui`, which ships TypeScript sources only Bun (omp) loads, so Node checks the entry files exist.
           NODE
           cd "$RUNNER_TEMP/package"
           sha256sum pi-warden-*.tgz > SHA256SUMS

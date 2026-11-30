@@ -1,7 +1,7 @@
 /**
- * The library entry must import without the optional Pi peers installed. A child process loads
+ * The library entry must import without the host UI packages installed. A child process loads
  * src/index.ts through a resolve hook that makes `@earendil-works/pi-coding-agent` and
- * `@earendil-works/pi-tui` unresolvable (both peers are type-only in library modules) and calls
+ * `@oh-my-pi/pi-tui` unresolvable (both are type-only or absent in library modules) and calls
  * `defaultConfig()` plus the path functions. Type-only imports are erased by tsx, so only a real
  * runtime import would fail here.
  */
@@ -19,7 +19,7 @@ const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 
 const hookSource = `
 export async function resolve(specifier, context, next) {
-  const blocked = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
+  const blocked = ["@earendil-works/pi-coding-agent", "@oh-my-pi/pi-tui"];
   if (blocked.some(peer => peer === specifier || specifier.startsWith(peer + "/"))) {
     throw new Error("blocked optional peer (" + specifier + ")");
   }

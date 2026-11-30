@@ -1,10 +1,8 @@
 /**
- * Host-TUI capability guard: the extension loads and mounts all guards even
- * when the host's bundled pi-tui lacks the MouseRegion component.
+ * Host-TUI guard: the extension loads and mounts all guards against `@oh-my-pi/pi-tui`, the terminal UI
+ * library of omp 19.4+.
  *
- * Every guard mounts under both hosts — identical event hooks, commands, and
- * shortcuts. The omp-notice fixture (tests/fixtures/extension-omp-notice-child.mts)
- * covers the host without MouseRegion: it stubs pi-tui without that component.
+ * Every guard mounts under the host: event hooks, commands, and shortcuts.
  *
  * No network. No live host. No TypeSafe requests.
  */
@@ -90,7 +88,7 @@ function createHost() {
 // All guards mount under the real host
 // ---------------------------------------------------------------------------
 
-test("every guard mounts on a host whose TUI has a mouse region", async () => {
+test("every guard mounts on an omp 19.4 host", async () => {
   const ext: unknown = await import(pathToFileURL(join(packageTemp, "extensions", "index.js")).href);
   const defaultExport = (ext as { default: (pi: unknown) => void }).default;
   const host = createHost();

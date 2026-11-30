@@ -6,7 +6,12 @@ How to keep this current: add the entry in the same pull request as the change, 
 
 ## Unreleased
 
-<!-- Empty. Next release starts here. -->
+### Changed
+
+- pi-warden now loads in omp 19.4 and later, which replaced `@earendil-works/pi-tui` with `@oh-my-pi/pi-tui`. The `@earendil-works/pi-tui` peer dependency is gone; `@oh-my-pi/pi-tui` is a dev dependency used for types and tests. The extension reads keys with a local decoder (`src/omp-compat.ts`) that understands legacy terminal sequences and the Kitty keyboard protocol.
+- The trace and config panels are now plain overlays that take the keyboard while they are open. Esc or `q` closes them. The right-hand placement, the non-capturing mode, and `widget.panelWidth` no longer apply, because omp 19.4 cannot position overlays.
+- Clicking the status line no longer opens the trace, and the panels no longer scroll with the mouse wheel, because omp 19.4 sends no mouse events to extensions. Use `/warden trace` or `ctrl+shift+w`.
+- The package smoke test in CI no longer imports the extension under Node, because `@oh-my-pi/pi-tui` ships TypeScript sources that only Bun loads. It still checks that every entry file exists.
 
 ## 2.18.2
 
